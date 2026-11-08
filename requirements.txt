@@ -1,0 +1,2 @@
+# Runtime: Python standard library only; no third-party packages required.
+# Tests use unittest from the Python standard library.
