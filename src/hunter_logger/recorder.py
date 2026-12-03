@@ -1,7 +1,9 @@
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
 from hunter_logger.sanitizer import redact_secrets
+
 
 def format_jsonl_entry(
     timestamp: str,
@@ -27,6 +29,7 @@ def format_jsonl_entry(
     }
     return json.dumps(entry, separators=(",", ":"), ensure_ascii=False)
 
+
 def compute_file_sha256(filepath: Path) -> str:
     """Menghitung hash SHA-256 file secara bertahap (chunked) untuk bukti integritas."""
     hasher = hashlib.sha256()
@@ -34,6 +37,7 @@ def compute_file_sha256(filepath: Path) -> str:
         for chunk in iter(lambda: f.read(8192), b""):
             hasher.update(chunk)
     return hasher.hexdigest()
+
 
 def audit_session_jsonl(jsonl_path: Path) -> dict[str, object]:
     """Membaca commands.jsonl, memvalidasi tiap baris JSON, dan mengembalikan ringkasan sesi."""
@@ -61,3 +65,11 @@ def audit_session_jsonl(jsonl_path: Path) -> dict[str, object]:
         "failed_commands": failed_commands,
         "corrupted_lines": corrupted_lines,
     }
+
+
+def audit_many_sessions(jsonl_paths: list[Path], max_workers: int = 4) -> list[dict[str, object]]:
+    """Mengaudit banyak file commands.jsonl secara konkuren menggunakan ThreadPoolExecutor (PY14)."""
+    if not jsonl_paths:
+        return []
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        return list(executor.map(audit_session_jsonl, jsonl_paths))
