@@ -15,14 +15,13 @@ def format_jsonl_entry(
     session_id: str,
     ttp_tag: str = "none",
 ) -> str:
-    """Menyerialisasi satu entri log perintah menjadi baris JSON valid setelah redaksi secret."""
-    clean_cmd = redact_secrets(command)
+    """Menyerialisasi satu entri log perintah menjadi baris JSON valid setelah redaksi secret & PII."""
     entry = {
         "timestamp": timestamp,
         "duration": round(duration, 3),
-        "user": user,
-        "cwd": cwd,
-        "command": clean_cmd,
+        "user": redact_secrets(user),
+        "cwd": redact_secrets(cwd),
+        "command": redact_secrets(command),
         "exit_status": exit_status,
         "session_id": session_id,
         "ttp_tag": ttp_tag,

@@ -1,3 +1,5 @@
+import getpass
+import os
 import re
 
 SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
@@ -9,9 +11,22 @@ SECRET_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b0x[a-fA-F0-9]{64}\b"), "[REDACTED]"),
 ]
 
-def redact_secrets(command: str) -> str:
-    """Menyensor token, password, dan private key dari string perintah sebelum disimpan ke log."""
-    sanitized = command
+
+def redact_secrets(text: str, extra_identities: list[str] | None = None) -> str:
+    """Menyensor token, password, private key, dan identitas lokal (username/hostname)."""
+    sanitized = text
     for pattern, replacement in SECRET_PATTERNS:
         sanitized = pattern.sub(replacement, sanitized)
+
+    identities = set(extra_identities or [])
+    try:
+        identities.add(getpass.getuser())
+        identities.add(os.uname().nodename)
+    except OSError:
+        pass
+
+    for ident in sorted(identities, key=len, reverse=True):
+        if ident and len(ident) >= 3:
+            sanitized = re.sub(re.escape(ident), "[REDACTED_ID]", sanitized, flags=re.IGNORECASE)
+
     return sanitized

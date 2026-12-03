@@ -65,7 +65,7 @@ hunter_precmd() {{
 add-zsh-hook preexec hunter_preexec
 add-zsh-hook precmd hunter_precmd
 
-PS1="[HUNTER] $PS1"
+PS1="[HUNTER] %~ %# "
 """
 
 
@@ -106,8 +106,8 @@ def record_from_env() -> None:
             f"Time:   {timestamp} ({duration:.3f}s)\n"
             f"Cmd:    {clean_cmd}\n"
             f"Exit:   {exit_status}\n"
-            f"User:   {user}\n"
-            f"Dir:    {cwd}\n"
+            f"User:   {redact_secrets(user)}\n"
+            f"Dir:    {redact_secrets(cwd)}\n"
             f"TTP:    {ttp_tag}\n\n"
         )
 
@@ -127,7 +127,8 @@ def start_session(outdir: Path, name: str | None, verbose: bool) -> None:
     hostname = os.uname().nodename
     user = getpass.getuser()
     name_part = f"_{name}" if name else ""
-    session_dir = outdir / f"{now}_{hostname}_{user}{name_part}"
+    
+    session_dir = outdir / f"{now}_{session_id}{name_part}"
 
     session_dir.mkdir(parents=True, exist_ok=False, mode=0o700)
     (session_dir / "commands.log").touch(mode=0o600)
@@ -138,7 +139,7 @@ def start_session(outdir: Path, name: str | None, verbose: bool) -> None:
 
     with tempfile.TemporaryDirectory(prefix="hunter_") as temp_dir:
         temp_path = Path(temp_dir)
-        session_id = str(uuid.uuid4())[:8]
+        
 
         zshrc_content = ZSHRC_TEMPLATE.format(
             session_dir=str(session_dir),
