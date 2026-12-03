@@ -4,3 +4,4 @@ __pycache__/
 .hunter_logs/
 *.log
 *.jsonl
+.venv/
