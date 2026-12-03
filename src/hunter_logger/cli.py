@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-hunter-logger v1.1 - Safe & Deterministic Session Recorder
+hunter-logger v1.2 - Privacy-First & Deterministic Session Recorder
 """
 
 import argparse
@@ -20,12 +20,12 @@ from pathlib import Path
 from hunter_logger.recorder import audit_session_jsonl, format_jsonl_entry
 from hunter_logger.sanitizer import redact_secrets
 
-VERSION = "1.1"
+VERSION = "1.2"
 DEFAULT_OUTDIR = Path.home() / ".hunter_logs"
 STATE_FILE = DEFAULT_OUTDIR / ".hunter_state"
 
 ZSHRC_TEMPLATE = r"""
-# HUNTER Session v1.1
+# HUNTER Session v1.2
 export HUNTER_SESSION_DIR="{session_dir}"
 export HUNTER_SESSION_ID="{session_id}"
 export HUNTER_TTP_TAG="{ttp_tag}"
@@ -70,7 +70,7 @@ PS1="[HUNTER] %~ %# "
 
 
 def record_from_env() -> None:
-    """Internal hook: membaca metadata perintah dari env, menyensor rahasia, dan menulis log valid."""
+    """Internal hook: membaca metadata perintah dari env, menyensor rahasia/PII, dan menulis log valid."""
     session_dir = Path(os.environ.get("HUNTER_SESSION_DIR", ""))
     if not session_dir.is_dir():
         return
@@ -86,12 +86,15 @@ def record_from_env() -> None:
     count = os.environ.get("_H_CNT", "0")
 
     clean_cmd = redact_secrets(raw_cmd)
+    clean_user = redact_secrets(user)
+    clean_cwd = redact_secrets(cwd)
+
     jsonl_line = format_jsonl_entry(
         timestamp=timestamp,
         duration=duration,
-        user=user,
-        cwd=cwd,
-        command=raw_cmd,
+        user=clean_user,
+        cwd=clean_cwd,
+        command=clean_cmd,
         exit_status=exit_status,
         session_id=session_id,
         ttp_tag=ttp_tag,
@@ -106,8 +109,8 @@ def record_from_env() -> None:
             f"Time:   {timestamp} ({duration:.3f}s)\n"
             f"Cmd:    {clean_cmd}\n"
             f"Exit:   {exit_status}\n"
-            f"User:   {redact_secrets(user)}\n"
-            f"Dir:    {redact_secrets(cwd)}\n"
+            f"User:   {clean_user}\n"
+            f"Dir:    {clean_cwd}\n"
             f"TTP:    {ttp_tag}\n\n"
         )
 
@@ -124,22 +127,19 @@ def start_session(outdir: Path, name: str | None, verbose: bool) -> None:
         sys.exit(1)
 
     now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    hostname = os.uname().nodename
-    user = getpass.getuser()
+    session_id = str(uuid.uuid4())[:8]
     name_part = f"_{name}" if name else ""
-    
     session_dir = outdir / f"{now}_{session_id}{name_part}"
 
     session_dir.mkdir(parents=True, exist_ok=False, mode=0o700)
     (session_dir / "commands.log").touch(mode=0o600)
     (session_dir / "commands.jsonl").touch(mode=0o600)
-    transcript = session_dir / f"{now}{name_part}.log"
+    transcript = session_dir / f"{now}_{session_id}{name_part}.log"
 
     python_src = str(Path(__file__).resolve().parents[1])
 
     with tempfile.TemporaryDirectory(prefix="hunter_") as temp_dir:
         temp_path = Path(temp_dir)
-        
 
         zshrc_content = ZSHRC_TEMPLATE.format(
             session_dir=str(session_dir),
@@ -157,9 +157,9 @@ def start_session(outdir: Path, name: str | None, verbose: bool) -> None:
         env = os.environ.copy()
         env["ZDOTDIR"] = str(temp_path)
 
-        print(f"[+] Session    : {session_dir}")
+        print(f"[+] Session    : {redact_secrets(str(session_dir))}")
         print(f"[+] Session ID : {session_id}")
-        print(f"[+] Transcript : {transcript}")
+        print(f"[+] Transcript : {redact_secrets(str(transcript))}")
         print("Type 'exit' to stop recording.")
 
         try:
@@ -169,7 +169,7 @@ def start_session(outdir: Path, name: str | None, verbose: bool) -> None:
         finally:
             if STATE_FILE.exists():
                 STATE_FILE.unlink()
-            print(f"\n[+] Ended. Logs saved at: {session_dir}")
+            print(f"\n[+] Ended. Logs saved at: {redact_secrets(str(session_dir))}")
 
 
 def stop_session() -> None:
@@ -185,7 +185,7 @@ def stop_session() -> None:
         except (ProcessLookupError, PermissionError, ValueError):
             pass
         STATE_FILE.unlink(missing_ok=True)
-        print(f"[+] Stopped session: {session_id} ({session_dir})")
+        print(f"[+] Stopped session: {session_id} ({redact_secrets(session_dir)})")
     except (OSError, ValueError) as exc:
         print(f"Error stopping session: {exc}", file=sys.stderr)
 
@@ -203,7 +203,7 @@ def status_session() -> None:
             with log_file.open("r", encoding="utf-8") as f:
                 count = sum(1 for line in f if "=== Command" in line)
         print(f"Active Session : {session_id} (PID {pid_str})")
-        print(f"Directory      : {session_dir}")
+        print(f"Directory      : {redact_secrets(session_dir)}")
         print(f"Commands       : {count}")
     except (OSError, ValueError) as exc:
         print(f"Error reading status: {exc}", file=sys.stderr)
@@ -214,12 +214,13 @@ def run_audit(jsonl_path: Path) -> None:
         print(f"Error: file not found: {jsonl_path}", file=sys.stderr)
         sys.exit(1)
     summary = audit_session_jsonl(jsonl_path)
+    summary["file"] = redact_secrets(str(summary["file"]))
     print(json.dumps(summary, indent=2))
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Hunter Logger v1.1 - Safe Bug Bounty & CTF Session Recorder"
+        description="Hunter Logger v1.2 - Privacy-First Bug Bounty & CTF Session Recorder"
     )
     parser.add_argument("--version", action="version", version=f"hunter-logger {VERSION}")
     sub = parser.add_subparsers(dest="command", required=True)
